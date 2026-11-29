@@ -1,24 +1,184 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Rio</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    body { font-family: sans-serif; text-align: center; padding: 40px 20px;
-           background: var(--tg-theme-bg-color, #fff);
-           color: var(--tg-theme-text-color, #000); }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Rio</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+:root{--bg:#000;--panel:#1a1a1a;--line:#2e2e2e;--text:#fff;--muted:#8a8a8a;color-scheme:dark}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,"SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+header{padding:20px 20px 4px}
+.logo{font-size:36px;font-weight:800;letter-spacing:-.05em}
+main{flex:1;overflow-y:auto;padding:8px 20px 24px}
+h2{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:12px 0 6px}
+.sub{color:var(--muted);font-size:15px;line-height:1.45;margin-bottom:18px;max-width:36ch}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.gift{background:var(--panel);border:1px solid var(--line);border-radius:18px;text-align:left;overflow:hidden;padding:0}
+.gift:active{border-color:#fff}
+.art{aspect-ratio:1;display:grid;place-items:center;font-size:64px}
+.meta{padding:10px 14px 14px;border-top:1px solid var(--line)}
+.name{font-size:16px;font-weight:600}
+.num{font-size:13px;color:var(--muted);margin-top:2px}
+.empty{border:1px dashed var(--line);border-radius:18px;padding:28px 20px;text-align:center}
+.empty p{color:var(--muted);font-size:15px;line-height:1.45;margin:6px 0 18px}
+.primary,.ghost{width:100%;border-radius:14px;padding:15px;font-size:16px;font-weight:600}
+.primary{background:#fff;color:#000;border:0}
+.ghost{background:none;border:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;padding:15px 0;border-bottom:1px solid var(--line);font-size:16px}
+.row span:first-child{color:var(--muted)}
+.me{display:flex;align-items:center;gap:14px;margin:12px 0 10px}
+.ava{width:56px;height:56px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:24px;font-weight:800}
+.who{font-size:20px;font-weight:700}
+.tag{color:var(--muted);font-size:14px}
+.bal{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0 12px}
+.bal .lbl{color:var(--muted);font-size:14px}
+.bal .sum{font-size:34px;font-weight:800;letter-spacing:-.03em;margin:4px 0 16px}
+.bal .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bal .acts button{padding:13px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.stat .big{font-size:34px;font-weight:800;letter-spacing:-.03em}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bg)}
+nav button{background:none;border:0;padding:15px 0;font-size:15px;font-weight:600;color:var(--muted);position:relative}
+nav button.on{color:#fff}
+nav button.on::before{content:"";position:absolute;top:-1px;left:50%;width:28px;height:2px;margin-left:-14px;background:#fff}
+.sheet{position:fixed;inset:0;display:flex;align-items:flex-end;visibility:hidden;background:rgba(0,0,0,.6)}
+.sheet.open{visibility:visible}
+.card{width:100%;background:var(--panel);border-radius:24px 24px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));transform:translateY(100%);transition:transform .25s ease}
+.sheet.open .card{transform:none}
+.card .art{aspect-ratio:auto;font-size:72px;padding:6px 0 10px}
+.card .name,.card .num{text-align:center}
+.card .num{margin-bottom:20px}
+.card .primary{margin-bottom:10px}
+.toast{position:fixed;left:20px;right:20px;bottom:90px;background:#fff;color:#000;border-radius:14px;padding:14px 16px;font-size:15px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){.card,.toast{transition:none}}
+</style>
 </head>
 <body>
-  <h1>🎁 Rio</h1>
-  <p id="hello">Загрузка...</p>
-  <script>
-    const tg = window.Telegram.WebApp;
-    tg.ready();
-    const name = tg.initDataUnsafe?.user?.first_name || "гость";
-    document.getElementById("hello").textContent = "Привет, " + name + "!";
-  </script>
+<header><div class="logo">Rio</div></header>
+<main id="main"></main>
+<nav id="tabs">
+  <button data-t="inventory" class="on">Инвентарь</button>
+  <button data-t="exchanges">Обмены</button>
+  <button data-t="profile">Профиль</button>
+</nav>
+
+<div class="sheet" id="sheet">
+  <div class="card" role="dialog" aria-modal="true">
+    <div class="art" id="sArt"></div>
+    <div class="name" id="sName"></div>
+    <div class="num" id="sNum"></div>
+    <button class="primary" id="swap">Предложить обмен</button>
+    <button class="ghost" id="out">Вывести за 0,5 GRAM</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  try { tg.setHeaderColor("#000000"); tg.setBackgroundColor("#000000"); } catch (e) {}
+}
+const user = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
+
+const gifts = [
+  { e: "🧸", n: "Мишка", id: 1204 },
+  { e: "🌹", n: "Роза", id: 318 },
+  { e: "💎", n: "Кристалл", id: 77 },
+  { e: "🚀", n: "Ракета", id: 902 },
+  { e: "🎂", n: "Торт", id: 455 },
+  { e: "🍀", n: "Клевер", id: 2310 }
+];
+
+const swaps = 4;
+const main = document.getElementById("main");
+const sheet = document.getElementById("sheet");
+const toast = document.getElementById("toast");
+let current = null;
+
+function say(text) {
+  toast.textContent = text;
+  toast.classList.add("show");
+  setTimeout(() => toast.classList.remove("show"), 2200);
+}
+
+function inventory() {
+  main.innerHTML =
+    '<h2>Инвентарь</h2>' +
+    '<p class="sub">Это тестовые подарки. Настоящие подключим позже.</p>' +
+    '<div class="grid">' +
+    gifts.map((g, i) =>
+      '<button class="gift" data-i="' + i + '">' +
+      '<div class="art">' + g.e + '</div>' +
+      '<div class="meta"><div class="name">' + g.n + '</div>' +
+      '<div class="num">№' + g.id + '</div></div></button>'
+    ).join("") + '</div>';
+  main.querySelectorAll(".gift").forEach(b => {
+    b.onclick = () => openSheet(gifts[b.dataset.i]);
+  });
+}
+
+function exchanges() {
+  main.innerHTML =
+    '<h2>Обмены</h2>' +
+    '<p class="sub">Здесь будут твои предложения и ответы на них.</p>' +
+    '<div class="empty"><strong>Обменов пока нет</strong>' +
+    '<p>Выбери подарок в инвентаре и предложи обмен.</p>' +
+    '<button class="primary" id="go">Открыть инвентарь</button></div>';
+  document.getElementById("go").onclick = () => show("inventory");
+}
+
+function profile() {
+  main.innerHTML =
+    '<div class="me"><div class="ava" id="ava"></div><div>' +
+    '<div class="who" id="who"></div><div class="tag" id="tag"></div></div></div>' +
+    '<div class="bal"><div class="lbl">Баланс</div><div class="sum">0 GRAM</div>' +
+    '<div class="acts"><button class="primary" id="dep">Пополнить</button><button class="ghost" id="wd">Вывести</button></div></div>' +
+    '<div class="stat"><div><div class="name">Обменов за всё время</div><div class="num">Завершённые обмены</div></div><div class="big">' + swaps + '</div></div>' +
+    '<div class="row"><span>Подарков в инвентаре</span><span>' + gifts.length + '</span></div>' +
+    '<div class="row"><span>Режим</span><span>Тестовый</span></div>' +
+    '<div class="row"><span>Комиссия за вывод подарка</span><span>0,5 GRAM</span></div>';
+  document.getElementById("dep").onclick = () => say("Пополнение появится вместе с базой данных");
+  document.getElementById("wd").onclick = () => say("Вывод заработает с настоящим балансом");
+  const name = (user && user.first_name) || "Гость";
+  document.getElementById("ava").textContent = name.charAt(0).toUpperCase();
+  document.getElementById("who").textContent = name;
+  document.getElementById("tag").textContent = user && user.username ? "@" + user.username : "Открыто вне Телеграма";
+}
+
+const views = { inventory, exchanges, profile };
+
+function show(t) {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  views[t]();
+  main.scrollTop = 0;
+}
+
+function openSheet(g) {
+  current = g;
+  document.getElementById("sArt").textContent = g.e;
+  document.getElementById("sName").textContent = g.n;
+  document.getElementById("sNum").textContent = "№" + g.id;
+  sheet.classList.add("open");
+  if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
+}
+
+function closeSheet() { sheet.classList.remove("open"); }
+
+sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
+document.getElementById("swap").onclick = () => { closeSheet(); say("Обмены появятся на следующем этапе"); };
+document.getElementById("out").onclick = () => { closeSheet(); say("Вывод заработает с настоящими подарками"); };
+document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => show(b.dataset.t); });
+
+show("inventory");
+</script>
 </body>
 </html>

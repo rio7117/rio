@@ -43,6 +43,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bal .acts button{padding:13px}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .stat .big{font-size:34px;font-weight:800;letter-spacing:-.03em}
+h3{font-size:16px;color:var(--muted);font-weight:600;margin:18px 0 10px}
+.back{background:none;border:0;color:var(--muted);padding:8px 0;font-size:15px}
+.field{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:16px;color:#fff;margin:6px 0 12px}
+.offer{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.offer .line{font-size:16px;line-height:1.5}
+.offer .who{color:var(--muted);font-size:14px;margin-top:6px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.btns.one{grid-template-columns:1fr}
+.btns button{padding:12px}
+button:disabled{opacity:.5}
 nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bg)}
 nav button{background:none;border:0;padding:15px 0;font-size:15px;font-weight:600;color:var(--muted);position:relative}
 nav button.on{color:#fff}
@@ -127,23 +137,52 @@ function inventory() {
     '<div class="grid">' +
     gifts.map((g, i) =>
       '<button class="gift" data-i="' + i + '">' +
-      '<div class="art">' + g.e + '</div>' +
-      '<div class="meta"><div class="name">' + g.n + '</div>' +
-      '<div class="num">№' + g.id + '</div></div></button>'
+      '<div class="art">' + esc(g.e) + '</div>' +
+      '<div class="meta"><div class="name">' + esc(g.n) + '</div>' +
+      '<div class="num">№' + esc(g.id) + '</div></div></button>'
     ).join("") + '</div>';
   main.querySelectorAll(".gift").forEach(b => {
     b.onclick = () => openSheet(gifts[b.dataset.i]);
   });
 }
 
-function exchanges() {
-  main.innerHTML =
-    '<h2>Обмены</h2>' +
-    '<p class="sub">Здесь будут твои предложения и ответы на них.</p>' +
-    '<div class="empty"><strong>Обменов пока нет</strong>' +
-    '<p>Выбери подарок в инвентаре и предложи обмен.</p>' +
-    '<button class="primary" id="go">Открыть инвентарь</button></div>';
-  document.getElementById("go").onclick = () => show("inventory");
+async function exchanges() {
+  main.innerHTML = '<h2>Обмены</h2>';
+  if (status === "guest") {
+    main.innerHTML += '<p class="sub">Обмены доступны, когда ты открываешь Rio через бота в Телеграме.</p>';
+    return;
+  }
+  main.innerHTML += '<p class="sub">Загружаю…</p>';
+  try {
+    const d = await api("/api/swaps");
+    if (currentTab !== "exchanges") return;
+    const inc = d.incoming.filter(o => o.offered && o.requested);
+    const out = d.outgoing.filter(o => o.offered && o.requested);
+    let h = '<h2>Обмены</h2>';
+    if (!inc.length && !out.length) {
+      h += '<div class="empty"><strong>Обменов пока нет</strong><p>Выбери подарок в инвентаре и предложи обмен.</p><button class="primary" id="go">Открыть инвентарь</button></div>';
+    } else {
+      if (inc.length) h += '<h3>Входящие</h3>' + inc.map(o => offerCard(o, "in")).join("");
+      if (out.length) h += '<h3>Исходящие</h3>' + out.map(o => offerCard(o, "out")).join("");
+    }
+    main.innerHTML = h;
+    const go = document.getElementById("go");
+    if (go) go.onclick = () => show("inventory");
+    main.querySelectorAll("[data-a]").forEach(b => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await api("/api/swaps/" + b.dataset.id + "/" + b.dataset.a, "POST");
+          say(b.dataset.a === "accept" ? "Обмен выполнен" : "Готово");
+          await load();
+        } catch (e) { say(msg(e)); b.disabled = false; }
+      };
+    });
+  } catch (e) {
+    if (currentTab !== "exchanges") return;
+    main.innerHTML = '<h2>Обмены</h2><div class="empty"><strong>Не получилось загрузить</strong><p>Проверь интернет и попробуй ещё раз.</p><button class="primary" id="retry">Повторить</button></div>';
+    document.getElementById("retry").onclick = exchanges;
+  }
 }
 
 function profile() {
@@ -164,6 +203,95 @@ function profile() {
   document.getElementById("ava").textContent = name.charAt(0).toUpperCase();
   document.getElementById("who").textContent = name;
   document.getElementById("tag").textContent = u && u.username ? "@" + u.username : (tg && tg.initData ? "" : "Открыто вне Телеграма");
+}
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function api(path, method, body) {
+  const r = await fetch(API + path, {
+    method: method || "GET",
+    headers: { Authorization: "tma " + tg.initData, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "error");
+  return d;
+}
+
+const ERR = {
+  user_not_found: "Такого человека нет в Rio. Он должен хотя бы раз открыть приложение.",
+  same_user: "Нельзя меняться с самим собой.",
+  not_yours: "Этот подарок уже не твой.",
+  gift_unavailable: "Подарок уже недоступен.",
+  already_offered: "Такое предложение уже отправлено.",
+  too_many: "Слишком много действий. Подожди немного.",
+  "swap expired": "Срок предложения вышел.",
+  "swap is not pending": "Предложение уже закрыто.",
+  "swap not found": "Предложение не найдено.",
+  "offered gift unavailable": "Подарок отправителя уже недоступен.",
+  "requested gift unavailable": "Твой подарок из этого обмена уже недоступен."
+};
+function msg(e) { return ERR[e.message] || "Что-то пошло не так. Попробуй ещё раз."; }
+
+function swapStart(g) {
+  main.innerHTML =
+    '<button class="back" id="bk">← Назад</button>' +
+    '<h2>Обмен</h2>' +
+    '<p class="sub">Ты отдаёшь: ' + esc(g.e) + ' ' + esc(g.n) + ' №' + esc(g.id) + '</p>' +
+    '<input class="field" id="un" placeholder="Ник друга без @" autocapitalize="off" autocomplete="off" spellcheck="false">' +
+    '<button class="primary" id="find">Найти подарки</button><div id="pl"></div>';
+  document.getElementById("bk").onclick = () => show("inventory");
+  document.getElementById("find").onclick = async () => {
+    const name = document.getElementById("un").value.trim().replace(/^@/, "");
+    const box = document.getElementById("pl");
+    if (!/^[A-Za-z0-9_]{3,32}$/.test(name)) { box.innerHTML = '<p class="sub">Ник написан неверно.</p>'; return; }
+    box.innerHTML = '<p class="sub">Ищу…</p>';
+    try {
+      const d = await api("/api/users/" + encodeURIComponent(name) + "/gifts");
+      const who = esc(d.user.first_name || "@" + d.user.username);
+      if (!d.gifts.length) { box.innerHTML = '<p class="sub">У ' + who + ' пока нет подарков в Rio.</p>'; return; }
+      box.innerHTML = '<p class="sub">Выбери подарок, который хочешь получить от ' + who + ':</p><div class="grid">' +
+        d.gifts.map((x, i) =>
+          '<button class="gift" data-i="' + i + '"><div class="art">' + esc(x.emoji || "🎁") + '</div>' +
+          '<div class="meta"><div class="name">' + esc(x.name) + '</div><div class="num">№' + esc(x.number) + '</div></div></button>'
+        ).join("") + '</div>';
+      box.querySelectorAll(".gift").forEach(b => { b.onclick = () => swapConfirm(g, d.gifts[b.dataset.i], who); });
+    } catch (e) { box.innerHTML = '<p class="sub">' + esc(msg(e)) + '</p>'; }
+  };
+}
+
+function swapConfirm(mine, theirs, who) {
+  main.innerHTML =
+    '<button class="back" id="bk">← Назад</button><h2>Проверь обмен</h2>' +
+    '<div class="offer"><div class="line">Отдаёшь: ' + esc(mine.e) + ' ' + esc(mine.n) + ' №' + esc(mine.id) + '</div>' +
+    '<div class="line">Получаешь: ' + esc(theirs.emoji || "🎁") + ' ' + esc(theirs.name) + ' №' + esc(theirs.number) + '</div>' +
+    '<div class="who">Обмен с ' + who + '. Предложение действует сутки.</div></div>' +
+    '<button class="primary" id="send">Отправить предложение</button>';
+  document.getElementById("bk").onclick = () => swapStart(mine);
+  const btn = document.getElementById("send");
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      await api("/api/swaps", "POST", { offered_gift: mine.uid, requested_gift: theirs.id });
+      say("Предложение отправлено");
+      show("exchanges");
+    } catch (e) { say(msg(e)); btn.disabled = false; }
+  };
+}
+
+function offerCard(o, kind) {
+  const give = kind === "in" ? o.requested : o.offered;
+  const get = kind === "in" ? o.offered : o.requested;
+  const who = kind === "in" ? "От " + esc(o.from) : "Для " + esc(o.to);
+  const btns = kind === "in"
+    ? '<div class="btns"><button class="primary" data-a="accept" data-id="' + esc(o.id) + '">Принять</button>' +
+      '<button class="ghost" data-a="cancel" data-id="' + esc(o.id) + '">Отклонить</button></div>'
+    : '<div class="btns one"><button class="ghost" data-a="cancel" data-id="' + esc(o.id) + '">Отменить</button></div>';
+  return '<div class="offer"><div class="line">Отдаёшь: ' + esc(give.emoji) + ' ' + esc(give.name) + ' №' + esc(give.number) + '</div>' +
+    '<div class="line">Получаешь: ' + esc(get.emoji) + ' ' + esc(get.name) + ' №' + esc(get.number) + '</div>' +
+    '<div class="who">' + who + '</div>' + btns + '</div>';
 }
 
 function gate(title) {
@@ -227,7 +355,11 @@ function openSheet(g) {
 function closeSheet() { sheet.classList.remove("open"); }
 
 sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
-document.getElementById("swap").onclick = () => { closeSheet(); say("Обмены появятся на следующем этапе"); };
+document.getElementById("swap").onclick = () => {
+  closeSheet();
+  if (status !== "ok") { say("Обмены доступны в Телеграме"); return; }
+  swapStart(current);
+};
 document.getElementById("out").onclick = () => { closeSheet(); say("Вывод заработает с настоящими подарками"); };
 document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => show(b.dataset.t); });
 

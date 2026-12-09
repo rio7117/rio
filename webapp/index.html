@@ -381,9 +381,9 @@ document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => show(
     c.width = w * r;
     c.height = h * r;
     x.setTransform(r, 0, 0, r, 0, 0);
-    stars = Array.from({ length: Math.round(w * h / 9000) }, () => ({
+    stars = Array.from({ length: Math.round(w * h / 6500) }, () => ({
       x: Math.random() * w, y: Math.random() * h,
-      r: Math.random() * 1.1 + 0.3,
+      r: Math.random() * 1.4 + 0.5,
       p: Math.random() * 6.28,
       s: Math.random() * 0.0015 + 0.0005
     }));
@@ -392,7 +392,7 @@ document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => show(
   function draw(t) {
     x.clearRect(0, 0, w, h);
     for (const s of stars) {
-      const a = still ? 0.5 : 0.2 + 0.6 * (0.5 + 0.5 * Math.sin(t * s.s + s.p));
+      const a = still ? 0.85 : 0.5 + 0.5 * (0.5 + 0.5 * Math.sin(t * s.s + s.p));
       x.fillStyle = "rgba(255,255,255," + a.toFixed(2) + ")";
       x.beginPath();
       x.arc(s.x, s.y, s.r, 0, 6.28);

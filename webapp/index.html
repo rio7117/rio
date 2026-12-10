@@ -13,13 +13,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
 header{padding:20px 20px 4px;display:flex;justify-content:space-between;align-items:center}
 .pts{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:15px;font-weight:700}
-.prev{font-size:24px;margin:8px 0 12px;letter-spacing:.2em}
 .spin{position:fixed;inset:0;z-index:7;background:rgba(0,0,0,.93);display:none;flex-direction:column;justify-content:center;padding:20px}
 .spin.open{display:flex}
-.win{position:relative;overflow:hidden;height:110px;border-block:1px solid var(--line);background:var(--panel)}
-.win::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff}
-.strip{display:flex;height:100%;will-change:transform}
-.it{flex:0 0 96px;display:grid;place-items:center;font-size:48px}
 .res{text-align:center;margin-top:24px;min-height:140px}
 .res .name{font-size:22px}
 .res .sub{margin:8px auto 18px}
@@ -104,7 +99,7 @@ nav button.on::before{content:"";position:absolute;top:-1px;left:50%;width:28px;
 .fc{position:absolute;inset:0;border-radius:16px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center;text-align:center;overflow:hidden}
 .fc.bk{background:var(--g);font-size:38px;font-weight:800;color:rgba(0,0,0,.7)}
 .fc.fr{background:var(--panel);border:1px solid #fff;transform:rotateY(180deg)}
-.fc.fr.win{box-shadow:0 0 36px rgba(255,255,255,.35)}
+.fc.fr.hit{box-shadow:0 0 36px rgba(255,255,255,.35)}
 .fc .em{font-size:64px;line-height:1.1}
 .fc .name{margin-top:10px;font-size:18px;font-weight:700;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .fc.fr>div{max-width:100%;padding:0 12px}
@@ -303,8 +298,9 @@ function openPack(p) {
       const z = r.prize;
       const c = document.createElement("div");
       c.className = "c3 " + cls;
-      c.innerHTML = '<div class="fc bk">Rio</div><div class="fc fr' + (z.empty ? "" : " win") + '"><div>' +
-        '<div class="em">' + esc(z.emoji || "🎁") + '</div><div class="name">' + esc(z.empty ? t("nothing") : z.name) + '</div></div></div>';
+      c.innerHTML = '<div class="fc bk">Rio</div><div class="fc fr' + (z.empty ? "" : " hit") + '"><div>' +
+        '<div class="em">' + esc(z.emoji || "🎁") + '</div><div class="name">' + esc(z.empty ? t("nothing") : z.name) + '</div>' +
+        (z.empty || !z.number ? "" : '<div class="num">№' + esc(z.number) + '</div>') + '</div></div>';
       pk.parentNode.appendChild(c);
       setTimeout(() => c.classList.add("flip"), 700 * k);
       setTimeout(() => {

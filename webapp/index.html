@@ -158,6 +158,7 @@ let balance = "0";
 let points = 0;
 let packs = null;
 let spinning = false;
+let shop = null;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function setPts() { document.getElementById("pts").textContent = points; }
 let me = null;
@@ -239,11 +240,21 @@ const T = { ru: {
   discount: "Скидка на вывод подарка", giftsShop: "Подарки за очки",
   openFor: "Открыть за", back: "Назад", done: "Готово",
   nothing: "Ничего", nothingSub: "Очки потрачены. Повезёт в следующий раз.",
-  won: "Выпало", wonSub: "Подарок уже в инвентаре."
+  won: "Выпало", wonSub: "Подарок уже в инвентаре.",
+  shop: "Магазин", discountSub: "Один раз делает вывод подарка бесплатным вместо 0,5 GRAM.",
+  buy: "Купить за", owned: "Куплено", bought: "Скидка куплена", sure: "Купить скидку за"
 } };
 const lang = "ru";
 function t(k) { return (T[lang] && T[lang][k]) || T.ru[k] || k; }
 const tierOf = p => "t-" + (["basic", "silver", "gold"].includes(p.id) ? p.id : "silver");
+
+function discountCard() {
+  if (!shop || !shop.discount) return "";
+  const c = shop.discount.cost, ok = points >= c;
+  return '<div class="offer"><div class="name">' + t("discount") + '</div><div class="num">' + t("discountSub") + '</div>' +
+    '<div class="num">' + t("owned") + ': ' + shop.owned + '</div>' +
+    '<div class="btns one"><button class="primary" id="buyd"' + (ok ? "" : " disabled") + '>' + t("buy") + ' ✦ ' + c + '</button></div></div>';
+}
 
 async function boosters() {
   if (gate(t("market"))) return;
@@ -254,15 +265,31 @@ async function boosters() {
   main.innerHTML = '<h2>' + t("market") + '</h2><p class="sub">Загружаю…</p>';
   try {
     if (!packs) packs = (await api("/api/boosters")).packs;
+    try { shop = await api("/api/shop"); } catch (e) { shop = null; }
     if (currentTab !== "boosters") return;
     main.innerHTML = '<h2>' + t("market") + '</h2><p class="sub">' + t("marketSub") + '</p><h3>' + t("boosters") + '</h3><div class="packs">' +
       packs.map((p, i) =>
         '<button class="pkb" data-i="' + i + '"' + (points < p.cost ? " disabled" : "") + '><div class="pk ' + tierOf(p) + '">Rio</div>' +
         '<div class="name">' + esc(p.name) + '</div><div class="num">✦ ' + p.cost + '</div></button>'
-      ).join("") + '</div><h3>' + t("soon") + '</h3>' +
-      '<div class="offer"><div class="name">' + t("discount") + '</div><div class="num">✦ 50 · ' + t("soonTag") + '</div></div>' +
+      ).join("") + '</div><h3>' + t("shop") + '</h3>' +
+      discountCard() +
       '<div class="offer"><div class="name">' + t("giftsShop") + '</div><div class="num">' + t("soonTag") + '</div></div>';
     main.querySelectorAll("[data-i]").forEach(b => { b.onclick = () => openPack(packs[b.dataset.i]); });
+    const bd = document.getElementById("buyd");
+    if (bd) bd.onclick = () => {
+      const go = async () => {
+        bd.disabled = true;
+        try {
+          const r = await api("/api/shop/discount", "POST");
+          points = r.points;
+          setPts();
+          say(t("bought"));
+          boosters();
+        } catch (e) { say(msg(e)); bd.disabled = false; }
+      };
+      if (tg && tg.showConfirm) tg.showConfirm(t("sure") + " ✦ " + shop.discount.cost + "?", ok => { if (ok) go(); });
+      else go();
+    };
   } catch (e) {
     if (currentTab !== "boosters") return;
     main.innerHTML = '<h2>' + t("market") + '</h2><div class="empty"><strong>Не получилось загрузить</strong><p>Проверь интернет и попробуй ещё раз.</p><button class="primary" id="retry">Повторить</button></div>';
@@ -363,7 +390,8 @@ const ERR = {
   "requested gift unavailable": "Твой подарок из этого обмена уже недоступен.",
   "not enough points": "Не хватает очков.",
   "pack not found": "Такого пака нет.",
-  "no prizes": "В паке пока нет призов."
+  "no prizes": "В паке пока нет призов.",
+  "item not found": "Товар сейчас недоступен."
 };
 function msg(e) { return ERR[e.message] || "Что-то пошло не так. Попробуй ещё раз."; }
 

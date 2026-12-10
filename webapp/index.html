@@ -11,7 +11,18 @@
 :root{--bg:#000;--panel:#1a1a1a;--line:#2e2e2e;--text:#fff;--muted:#8a8a8a;color-scheme:dark}
 html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,"SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif}
 body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
-header{padding:20px 20px 4px}
+header{padding:20px 20px 4px;display:flex;justify-content:space-between;align-items:center}
+.pts{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:15px;font-weight:700}
+.prev{font-size:24px;margin:8px 0 12px;letter-spacing:.2em}
+.spin{position:fixed;inset:0;z-index:7;background:rgba(0,0,0,.93);display:none;flex-direction:column;justify-content:center;padding:20px}
+.spin.open{display:flex}
+.win{position:relative;overflow:hidden;height:110px;border-block:1px solid var(--line);background:var(--panel)}
+.win::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff}
+.strip{display:flex;height:100%;will-change:transform}
+.it{flex:0 0 96px;display:grid;place-items:center;font-size:48px}
+.res{text-align:center;margin-top:24px;min-height:140px}
+.res .name{font-size:22px}
+.res .sub{margin:8px auto 18px}
 .logo{font-size:36px;font-weight:800;letter-spacing:-.05em}
 main{flex:1;overflow-y:auto;padding:8px 20px 24px}
 h2{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:12px 0 6px}
@@ -57,8 +68,8 @@ button:disabled{opacity:.5}
 header,main,nav{position:relative;z-index:1}
 .sheet{z-index:5}
 .toast{z-index:6}
-nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bg)}
-nav button{background:none;border:0;padding:15px 0;font-size:15px;font-weight:600;color:var(--muted);position:relative}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bg)}
+nav button{background:none;border:0;padding:15px 0;font-size:14px;font-weight:600;color:var(--muted);position:relative}
 nav button.on{color:#fff}
 nav button.on::before{content:"";position:absolute;top:-1px;left:50%;width:28px;height:2px;margin-left:-14px;background:#fff}
 .sheet{position:fixed;inset:0;display:flex;align-items:flex-end;visibility:hidden;background:rgba(0,0,0,.6)}
@@ -76,10 +87,11 @@ nav button.on::before{content:"";position:absolute;top:-1px;left:50%;width:28px;
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
-<header><div class="logo">Rio</div></header>
+<header><div class="logo">Rio</div><div class="pts">✦ <span id="pts">0</span></div></header>
 <main id="main"></main>
 <nav id="tabs">
   <button data-t="inventory" class="on">Инвентарь</button>
+  <button data-t="boosters">Бустеры</button>
   <button data-t="exchanges">Обмены</button>
   <button data-t="profile">Профиль</button>
 </nav>
@@ -93,6 +105,7 @@ nav button.on::before{content:"";position:absolute;top:-1px;left:50%;width:28px;
     <button class="ghost" id="out">Вывести за 0,5 GRAM</button>
   </div>
 </div>
+<div class="spin" id="spin"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -117,6 +130,11 @@ let gifts = [
 
 let swaps = 4;
 let balance = "0";
+let points = 0;
+let packs = null;
+let spinning = false;
+const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function setPts() { document.getElementById("pts").textContent = points; }
 let me = null;
 let status = "loading";
 let currentTab = "inventory";
@@ -190,6 +208,70 @@ async function exchanges() {
   }
 }
 
+async function boosters() {
+  if (gate("Бустеры")) return;
+  if (status === "guest") {
+    main.innerHTML = '<h2>Бустеры</h2><p class="sub">Бустеры доступны, когда ты открываешь Rio через бота в Телеграме.</p>';
+    return;
+  }
+  main.innerHTML = '<h2>Бустеры</h2><p class="sub">Загружаю…</p>';
+  try {
+    if (!packs) packs = (await api("/api/boosters")).packs;
+    if (currentTab !== "boosters") return;
+    main.innerHTML = '<h2>Бустеры</h2><p class="sub">Один обмен даёт одно очко. Очки можно потратить на пак: приз выпадает случайно, а иногда не выпадает ничего. Сейчас призы тестовые.</p>' +
+      packs.map((p, i) => {
+        const ok = points >= p.cost;
+        return '<div class="offer"><div class="name">' + esc(p.name) + '</div><div class="num">' + p.cost + ' очков</div>' +
+          '<div class="prev">' + p.prizes.map(z => esc(z.emoji || "🎁")).join(" ") + '</div>' +
+          '<div class="btns one"><button class="primary" data-i="' + i + '"' + (ok ? "" : " disabled") + '>' +
+          (ok ? "Открыть" : "Нужно ещё " + (p.cost - points)) + '</button></div></div>';
+      }).join("");
+    main.querySelectorAll("[data-i]").forEach(b => { b.onclick = () => spin(packs[b.dataset.i]); });
+  } catch (e) {
+    if (currentTab !== "boosters") return;
+    main.innerHTML = '<h2>Бустеры</h2><div class="empty"><strong>Не получилось загрузить</strong><p>Проверь интернет и попробуй ещё раз.</p><button class="primary" id="retry">Повторить</button></div>';
+    document.getElementById("retry").onclick = boosters;
+  }
+}
+
+async function spin(p) {
+  if (spinning) return;
+  spinning = true;
+  let r;
+  try { r = await api("/api/boosters/" + encodeURIComponent(p.id) + "/open", "POST"); }
+  catch (e) { spinning = false; say(msg(e)); return; }
+  points = r.points;
+  setPts();
+  const W = 96, N = 40, WIN = 34;
+  const items = [];
+  for (let i = 0; i < N; i++) items.push(i === WIN ? r.prize : p.prizes[Math.floor(Math.random() * p.prizes.length)]);
+  const ov = document.getElementById("spin");
+  ov.innerHTML = '<div class="win"><div class="strip" id="strip">' +
+    items.map(z => '<div class="it">' + esc(z.emoji || "🎁") + '</div>').join("") +
+    '</div></div><div class="res" id="res"></div>';
+  ov.classList.add("open");
+  const strip = document.getElementById("strip");
+  const jitter = (Math.random() - 0.5) * 50;
+  const target = WIN * W + W / 2 - strip.parentNode.clientWidth / 2 + jitter;
+  const secs = still ? 0.01 : 5;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    strip.style.transition = "transform " + secs + "s cubic-bezier(.1,.6,.1,1)";
+    strip.style.transform = "translateX(-" + target + "px)";
+  }));
+  setTimeout(() => {
+    document.getElementById("res").innerHTML = (r.prize.empty
+      ? '<div class="name">Ничего не выпало</div><p class="sub">Очки потрачены. Повезёт в следующий раз.</p>'
+      : '<div class="name">Выпало: ' + esc(r.prize.emoji || "🎁") + ' ' + esc(r.prize.name) + '</div><p class="sub">Подарок уже в инвентаре.</p>') +
+      '<button class="primary" id="done">Готово</button>';
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred(r.prize.empty ? "warning" : "success");
+    document.getElementById("done").onclick = () => {
+      ov.classList.remove("open");
+      spinning = false;
+      load();
+    };
+  }, secs * 1000 + 200);
+}
+
 function profile() {
   if (gate("Профиль")) return;
   main.innerHTML =
@@ -198,6 +280,7 @@ function profile() {
     '<div class="bal"><div class="lbl">Баланс</div><div class="sum">' + balance + ' GRAM</div>' +
     '<div class="acts"><button class="primary" id="dep">Пополнить</button><button class="ghost" id="wd">Вывести</button></div></div>' +
     '<div class="stat"><div><div class="name">Обменов за всё время</div><div class="num">Завершённые обмены</div></div><div class="big">' + swaps + '</div></div>' +
+    '<div class="row"><span>Очки для бустеров</span><span>' + points + '</span></div>' +
     '<div class="row"><span>Подарков в инвентаре</span><span>' + gifts.length + '</span></div>' +
     '<div class="row"><span>Режим</span><span>Тестовый</span></div>' +
     '<div class="row"><span>Комиссия за вывод подарка</span><span>0,5 GRAM</span></div>';
@@ -236,7 +319,10 @@ const ERR = {
   "swap is not pending": "Предложение уже закрыто.",
   "swap not found": "Предложение не найдено.",
   "offered gift unavailable": "Подарок отправителя уже недоступен.",
-  "requested gift unavailable": "Твой подарок из этого обмена уже недоступен."
+  "requested gift unavailable": "Твой подарок из этого обмена уже недоступен.",
+  "not enough points": "Не хватает очков.",
+  "pack not found": "Такого пака нет.",
+  "no prizes": "В паке пока нет призов."
 };
 function msg(e) { return ERR[e.message] || "Что-то пошло не так. Попробуй ещё раз."; }
 
@@ -329,6 +415,8 @@ async function load() {
     me = d.user;
     balance = String(Number(d.user.balance));
     swaps = d.swaps;
+    points = d.user.points || 0;
+    setPts();
     gifts = d.gifts.map(g => ({ e: g.emoji || "🎁", n: g.name, id: g.number, uid: g.id }));
     status = "ok";
   } catch (e) {
@@ -339,7 +427,7 @@ async function load() {
   show(currentTab);
 }
 
-const views = { inventory, exchanges, profile };
+const views = { inventory, boosters, exchanges, profile };
 
 function show(t) {
   currentTab = t;
@@ -371,8 +459,7 @@ document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => show(
 (function () {
   const c = document.getElementById("sky");
   const x = c.getContext("2d");
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let w = 0, h = 0, stars = [], shoot = null, next = 5000;
+  let w = 0, h = 0, stars = [], shoots = [], next = 2500;
 
   function size() {
     const r = Math.min(window.devicePixelRatio || 1, 2);
@@ -381,43 +468,59 @@ document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => show(
     c.width = w * r;
     c.height = h * r;
     x.setTransform(r, 0, 0, r, 0, 0);
-    stars = Array.from({ length: Math.round(w * h / 6500) }, () => ({
+    stars = Array.from({ length: Math.round(w * h / 6500) }, (_, i) => ({
       x: Math.random() * w, y: Math.random() * h,
       r: Math.random() * 1.4 + 0.5,
       p: Math.random() * 6.28,
-      s: Math.random() * 0.0015 + 0.0005
+      s: Math.random() * 0.002 + 0.0008,
+      g: i % 3 === 0
     }));
+  }
+
+  function launch(t) {
+    const d = Math.random(), R = Math.random;
+    let o;
+    if (d < 0.5) o = { x: w * 0.4 + R() * w * 0.6, y: R() * h * 0.4, vx: -220, vy: 120 };
+    else if (d < 0.75) o = { x: R() * w, y: R() * h * 0.2, vx: 50, vy: 240 };
+    else o = { x: R() * w, y: h * (0.8 + R() * 0.2), vx: -50, vy: -240 };
+    o.t0 = t;
+    shoots.push(o);
   }
 
   function draw(t) {
     x.clearRect(0, 0, w, h);
     for (const s of stars) {
-      const a = still ? 0.85 : 0.5 + 0.5 * (0.5 + 0.5 * Math.sin(t * s.s + s.p));
+      const a = still ? 0.85 : 0.15 + 0.85 * (0.5 + 0.5 * Math.sin(t * s.s + s.p));
+      if (s.g) {
+        x.fillStyle = "rgba(255,255,255," + (a * 0.18).toFixed(2) + ")";
+        x.beginPath();
+        x.arc(s.x, s.y, s.r * 3.2, 0, 6.28);
+        x.fill();
+      }
       x.fillStyle = "rgba(255,255,255," + a.toFixed(2) + ")";
       x.beginPath();
       x.arc(s.x, s.y, s.r, 0, 6.28);
       x.fill();
     }
-    if (!still && !shoot && t > next) {
-      shoot = { x: Math.random() * w * 0.7 + w * 0.2, y: Math.random() * h * 0.35, t0: t };
-      next = t + 9000 + Math.random() * 9000;
+    if (!still && t > next && shoots.length < 2) {
+      launch(t);
+      next = t + 3000 + Math.random() * 4000;
     }
-    if (shoot) {
-      const k = (t - shoot.t0) / 900;
-      if (k >= 1) {
-        shoot = null;
-      } else {
-        const hx = shoot.x - k * 220, hy = shoot.y + k * 120;
-        const g = x.createLinearGradient(hx, hy, hx + 70, hy - 38);
-        g.addColorStop(0, "rgba(255,255,255," + (1 - k).toFixed(2) + ")");
-        g.addColorStop(1, "rgba(255,255,255,0)");
-        x.strokeStyle = g;
-        x.lineWidth = 1.5;
-        x.beginPath();
-        x.moveTo(hx, hy);
-        x.lineTo(hx + 70, hy - 38);
-        x.stroke();
-      }
+    shoots = shoots.filter(o => (t - o.t0) / 900 < 1);
+    for (const o of shoots) {
+      const k = (t - o.t0) / 900;
+      const hx = o.x + k * o.vx, hy = o.y + k * o.vy;
+      const len = Math.hypot(o.vx, o.vy);
+      const tx = hx - o.vx / len * 70, ty = hy - o.vy / len * 70;
+      const g = x.createLinearGradient(hx, hy, tx, ty);
+      g.addColorStop(0, "rgba(255,255,255," + (1 - k).toFixed(2) + ")");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      x.strokeStyle = g;
+      x.lineWidth = 1.5;
+      x.beginPath();
+      x.moveTo(hx, hy);
+      x.lineTo(tx, ty);
+      x.stroke();
     }
     if (!still) requestAnimationFrame(draw);
   }

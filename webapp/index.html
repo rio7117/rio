@@ -159,6 +159,7 @@ let points = 0;
 let packs = null;
 let spinning = false;
 let shop = null;
+let discounts = 0;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function setPts() { document.getElementById("pts").textContent = points; }
 let me = null;
@@ -282,6 +283,7 @@ async function boosters() {
         try {
           const r = await api("/api/shop/discount", "POST");
           points = r.points;
+          discounts = r.owned;
           setPts();
           say(t("bought"));
           boosters();
@@ -349,6 +351,7 @@ function profile() {
     '<div class="acts"><button class="primary" id="dep">Пополнить</button><button class="ghost" id="wd">Вывести</button></div></div>' +
     '<div class="stat"><div><div class="name">Обменов за всё время</div><div class="num">Завершённые обмены</div></div><div class="big">' + swaps + '</div></div>' +
     '<div class="row"><span>Очки для бустеров</span><span>' + points + '</span></div>' +
+    '<div class="row"><span>Бесплатных выводов</span><span>' + discounts + '</span></div>' +
     '<div class="row"><span>Подарков в инвентаре</span><span>' + gifts.length + '</span></div>' +
     '<div class="row"><span>Режим</span><span>Тестовый</span></div>' +
     '<div class="row"><span>Комиссия за вывод подарка</span><span>0,5 GRAM</span></div>';
@@ -484,6 +487,7 @@ async function load() {
     me = d.user;
     balance = String(Number(d.user.balance));
     swaps = d.swaps;
+    discounts = d.discounts || 0;
     points = d.user.points || 0;
     setPts();
     gifts = d.gifts.map(g => ({ e: g.emoji || "🎁", n: g.name, id: g.number, uid: g.id }));
